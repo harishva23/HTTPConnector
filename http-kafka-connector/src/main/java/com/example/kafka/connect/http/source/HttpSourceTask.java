@@ -5,15 +5,21 @@ import com.example.kafka.connect.http.common.BatchProcessor;
 import com.example.kafka.connect.http.common.HttpConnectionManager;
 import com.example.kafka.connect.http.common.RateLimiter;
 import com.example.kafka.connect.http.source.config.HttpSourceConfig;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonMappingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
 import org.apache.kafka.connect.data.Schema;
 import org.apache.kafka.connect.data.SchemaBuilder;
 import org.apache.kafka.connect.data.Struct;
+import org.apache.kafka.connect.header.ConnectHeaders;
+import org.apache.kafka.connect.header.Headers;
 import org.apache.kafka.connect.source.SourceRecord;
 import org.apache.kafka.connect.source.SourceTask;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -24,6 +30,7 @@ import java.util.Map;
 public abstract class HttpSourceTask extends SourceTask {
     
     protected static final Logger log = LoggerFactory.getLogger(HttpSourceTask.class);
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
     
     protected HttpSourceConfig config;
     protected HttpConnectionManager connectionManager;
@@ -39,11 +46,6 @@ public abstract class HttpSourceTask extends SourceTask {
         .field("timestamp", Schema.INT64_SCHEMA)
         .field("headers", Schema.STRING_SCHEMA)
         .field("status_code", Schema.INT32_SCHEMA)
-        .build();
-    
-    protected static final Schema KEY_SCHEMA = SchemaBuilder.struct()
-        .field("url", Schema.STRING_SCHEMA)
-        .field("timestamp", Schema.INT64_SCHEMA)
         .build();
     
     @Override
@@ -108,28 +110,35 @@ public abstract class HttpSourceTask extends SourceTask {
     protected SourceRecord createSourceRecord(String content, String contentType, int statusCode, Map<String, String> headers) {
         long timestamp = System.currentTimeMillis();
         
-        // Create key
-        Struct key = new Struct(KEY_SCHEMA)
-            .put("url", config.getUrl())
-            .put("timestamp", timestamp);
-        
         // Create value
-        Struct value = new Struct(VALUE_SCHEMA)
-            .put("url", config.getUrl())
-            .put("content", content)
-            .put("content_type", contentType)
-            .put("timestamp", timestamp)
-            .put("headers", headers != null ? headers.toString() : "{}")
-            .put("status_code", statusCode);
+        Schema valueSchema = null;
+        Object value;
+        try {
+            value = OBJECT_MAPPER.readValue(content, new TypeReference<Map<String, Object>>() {});
+        } catch (JsonProcessingException e) {
+            log.debug("Content is not a JSON object, using raw string value", e);
+            value = content;
+        }
+
+        Headers recordHeaders = new ConnectHeaders();
+        recordHeaders.addString("URL", config.getUrl());
+        recordHeaders.addLong("Timestamp", timestamp);
+        recordHeaders.addInt("Status_code", statusCode);
+        if (headers != null) {
+            headers.forEach(recordHeaders::addString);
+        }
         
         return new SourceRecord(
             Collections.singletonMap("url", config.getUrl()),
             Collections.singletonMap("timestamp", timestamp),
-                                   config.getTopics(),
-            KEY_SCHEMA,
-            key,
-            VALUE_SCHEMA,
-            value
+            config.getTopics(),
+            null,
+            null,
+            null,
+            valueSchema,
+            value,
+            timestamp,
+            recordHeaders
         );
     }
     

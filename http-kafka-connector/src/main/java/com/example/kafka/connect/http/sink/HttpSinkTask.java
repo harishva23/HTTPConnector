@@ -140,6 +140,15 @@ public class HttpSinkTask extends SinkTask {
             log.debug("Rate limit exceeded, deferring batch processing");
             return;
         }
+
+        batch = batch.stream()
+        .filter(r -> r.value() != null)
+        .toList();
+
+        if (batch.isEmpty()) {
+            log.debug("Batch contained only null-value records, skipping HTTP request");
+            return;
+        }
         
         try {
             sendBatchToHttp(batch);
