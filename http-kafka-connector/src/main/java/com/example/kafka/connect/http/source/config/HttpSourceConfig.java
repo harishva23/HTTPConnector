@@ -47,7 +47,7 @@ public class HttpSourceConfig extends HttpConnectorConfig {
     
     public static final String SOURCE_CONTENT_TYPE_CONFIG = "http.source.content.type";
     public static final String CONTENT_TYPE_DOC = "Expected content type: json, xml, text, binary";
-    
+
     // Default Values
     public static final String SOURCE_TYPE_DEFAULT = "polling";
     public static final int POLL_INTERVAL_MS_DEFAULT = 5000;
@@ -86,8 +86,6 @@ public class HttpSourceConfig extends HttpConnectorConfig {
     public int getPollIntervalMs() {
         return getInt(POLL_INTERVAL_MS_CONFIG);
     }
-    
-
     
     public int getBatchSize() {
         return getInt(BATCH_SIZE_CONFIG);
